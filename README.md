@@ -76,6 +76,8 @@ headers from the image.
 | `CAULDRON_EDGE_KEY` | — | The key the platform's edge signs its identity header with ([Sign-in](#sign-in)). Unset: password sign-in only |
 | `CAULDRON_ADMIN_CERT_SERIAL` | — | The host's serial, which signs the host in as the admin |
 | `CAULDRON_SEATS` | — | The members with a seat, one `<serial> <username> <full name>` line each. Unset: no account but the admin's is touched |
+| `CAULDRON_DM_SERIALS` | — | The seats that get Dungeon Master, one serial per line, each also on `CAULDRON_SEATS`. Unset: nobody gets it |
+| `CAULDRON_DM_REVOKED_SERIALS` | — | The accounts whose Dungeon Master the platform gave and takes back, one serial per line. Unset: nobody loses it |
 
 The database password is **generated in-container** on first boot and persisted to `/data/.dbpass`.
 It is deliberately not an env var: nothing outside the container can reach MariaDB (it listens on a
@@ -111,8 +113,17 @@ every boot, before the app starts:
   serial);
 - an account that carries a serial and is no longer a seat is deactivated, never deleted.
 
-Names, roles and characters are the host's to change, in Cauldron; the sync writes nothing else.
-A malformed list stops the boot. Self-registration is off: a registered visitor would start a
+A seat is a Player. While the host's switch on the platform is on, a member who holds the server's
+GM grant or is one of its Co-Hosts is its Dungeon Master too:
+
+- a seat on `CAULDRON_DM_SERIALS` gets Dungeon Master beside its other roles;
+- an account on `CAULDRON_DM_REVOKED_SERIALS` loses Dungeon Master, which the platform gave it, and
+  keeps its other roles;
+- an account on neither list keeps the roles it has, so a Dungeon Master the host made stays.
+
+The sync never takes Player, never touches the admin's account, and writes nothing else: names,
+other roles and characters are the host's to change, in Cauldron. A malformed list stops the boot,
+and so does a serial on both Dungeon Master lists or a Dungeon Master serial that is not a seat. Self-registration is off: a registered visitor would start a
 group of their own on the host's server.
 
 ### Taking a seat back

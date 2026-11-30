@@ -374,11 +374,13 @@ jobs:
             echo "v1.$1.$exp.$mac"
           }
           code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          # boot <seat list> [docker run options, such as the Dungeon Master lists]
           boot() {
+            local seats="$1"; shift
             docker rm -f cauldron-ci-seats >/dev/null 2>&1 || true
             docker run -d --name cauldron-ci-seats -p 8093:80 -v /tmp/cauldron-ci-seats:/data \
               -e CAULDRON_ADMIN_PASSWORD=ci-smoke-test -e CAULDRON_EDGE_KEY="$key" \
-              -e CAULDRON_ADMIN_CERT_SERIAL=1000001 -e CAULDRON_SEATS="$1" cfg-server-cauldronvtt:ci >/dev/null
+              -e CAULDRON_ADMIN_CERT_SERIAL=1000001 -e CAULDRON_SEATS="$seats" "$@" cfg-server-cauldronvtt:ci >/dev/null
             for _ in $(seq 1 60); do
               [ "$(docker inspect -f '{{.State.Status}}' cauldron-ci-seats)" = running ] \
                 || { echo "container exited"; docker logs cauldron-ci-seats; exit 1; }
@@ -408,6 +410,34 @@ jobs:
           [ "$(docker exec cauldron-ci-seats mariadb --socket=/tmp/cauldron/mysqld/mysqld.sock -uroot -N cauldron \
                 -e "select status from users where cert_serial = 3000003")" = 0 ] \
             || { echo "the dropped seat's account is not deactivated"; exit 1; }
+
+          # Dungeon Master: given to a listed seat beside Player, once however many boots list it; taken back
+          # from a revoked serial, Player and the account kept; a Dungeon Master the host made stays.
+          sql() { docker exec cauldron-ci-seats mariadb --socket=/tmp/cauldron/mysqld/mysqld.sock -uroot -N cauldron -e "$1"; }
+          roles() { sql "select group_concat(ur.role_id order by ur.role_id) from users u join user_role ur on ur.user_id = u.id where u.cert_serial = $1"; }
+          both="$(printf '2000002 seat-one Seat One\n3000003 seat-two Seat Two')"
+          boot "$both" -e CAULDRON_DM_SERIALS=2000002
+          boot "$both" -e CAULDRON_DM_SERIALS=2000002
+          [ "$(roles 2000002)" = "2,3" ] || { echo "the listed seat is not a Player and Dungeon Master: $(roles 2000002)"; exit 1; }
+          [ "$(roles 3000003)" = "2" ] || { echo "an unlisted seat got a role: $(roles 3000003)"; exit 1; }
+          sql "insert into user_role (user_id, role_id) select id, 3 from users where cert_serial = 3000003"
+          boot "$both" -e CAULDRON_DM_REVOKED_SERIALS=2000002
+          [ "$(roles 2000002)" = "2" ] || { echo "the revoked seat kept Dungeon Master or lost Player: $(roles 2000002)"; exit 1; }
+          [ "$(sql 'select status from users where cert_serial = 2000002')" = 2 ] || { echo "the revoked seat's account is not active"; exit 1; }
+          [ "$(roles 3000003)" = "2,3" ] || { echo "the host's own Dungeon Master was taken: $(roles 3000003)"; exit 1; }
+          docker logs cauldron-ci-seats 2>&1 | grep 'Dungeon Master: 0 given, 1 taken back' >/dev/null \
+            || { echo "the summary does not count the revoke"; docker logs cauldron-ci-seats; exit 1; }
+
+          # A Dungeon Master serial that is not a seat, or one on both lists, stops the boot.
+          refused() {
+            docker rm -f cauldron-ci-seats >/dev/null 2>&1 || true
+            docker run -d --name cauldron-ci-seats -v /tmp/cauldron-ci-seats:/data \
+              -e CAULDRON_ADMIN_PASSWORD=ci-smoke-test -e CAULDRON_ADMIN_CERT_SERIAL=1000001 \
+              -e CAULDRON_SEATS="$both" "$@" cfg-server-cauldronvtt:ci >/dev/null
+            [ "$(timeout 120 docker wait cauldron-ci-seats)" != 0 ] || { echo "a bad Dungeon Master list booted: $*"; exit 1; }
+          }
+          refused -e CAULDRON_DM_SERIALS=4000004
+          refused -e CAULDRON_DM_SERIALS=2000002 -e CAULDRON_DM_REVOKED_SERIALS=2000002
           docker rm -f cauldron-ci-seats
 
       # Taking a seat back ends that member's open table at once (cs#767): each socket carries the

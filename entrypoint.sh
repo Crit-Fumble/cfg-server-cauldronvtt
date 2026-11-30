@@ -48,6 +48,11 @@
 #                              '<serial> <username> <full name>' line each; their
 #                              accounts are made, kept active or deactivated to
 #                              match at every boot (cfg-seats.php)
+#   CAULDRON_DM_SERIALS      — the seats that get Dungeon Master, one serial per
+#                              line: a GM grant or a Co-Host (cfg-seats.php)
+#   CAULDRON_DM_REVOKED_SERIALS — the accounts whose Dungeon Master the platform
+#                              gave and takes back, one serial per line. An account
+#                              on neither list keeps its roles (cfg-seats.php)
 
 set -euo pipefail
 
@@ -182,7 +187,7 @@ sync_seats() {
     return
   fi
   php83 /usr/share/cauldron/cfg-seats.php || die "the seat sync failed"
-  unset CAULDRON_SEATS
+  unset CAULDRON_SEATS CAULDRON_DM_SERIALS CAULDRON_DM_REVOKED_SERIALS
 }
 
 # ── Database ────────────────────────────────────────────────────────────────
