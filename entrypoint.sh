@@ -38,7 +38,8 @@
 #   CAULDRON_WEBSOCKET_PORT  — port the BROWSER connects to, not the daemon's.
 #                              443 behind the platform's TLS terminator.
 #   CAULDRON_DB_NAME/USER    — database name and user, both default 'cauldron'
-#   CAULDRON_ENABLE_MARKET   — 'yes'/'no', gates the adventure/map market
+#   CAULDRON_ENABLE_MARKET   — 'yes'/'no', default 'yes': the market page, where the host
+#                              imports an adventure they uploaded
 #   CAULDRON_EDGE_KEY        — the key the platform's edge signs its identity
 #                              header with (cfg-identity.php). Unset: nobody signs
 #                              in that way, only with a password.
@@ -69,7 +70,7 @@ DB_USER="${CAULDRON_DB_USER:-cauldron}"
 ADMIN_USER="${CAULDRON_ADMIN_USERNAME:-admin}"
 ADMIN_EMAIL="${CAULDRON_ADMIN_EMAIL:-admin@localhost}"
 WS_PORT="${CAULDRON_WEBSOCKET_PORT:-443}"
-ENABLE_MARKET="${CAULDRON_ENABLE_MARKET:-no}"
+ENABLE_MARKET="${CAULDRON_ENABLE_MARKET:-yes}"
 
 log() { echo "[cfg-server-cauldronvtt] $*"; }
 die() { echo "[cfg-server-cauldronvtt] FATAL: $*" >&2; exit 1; }

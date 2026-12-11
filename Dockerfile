@@ -46,6 +46,10 @@ RUN git clone --no-checkout https://gitlab.com/hsleisink/cauldron.git src && \
     git -C src checkout --detach "$CAULDRON_COMMIT" && \
     rm -rf src/.git
 
+# The market offers the host's own file alone (README, "Importing an adventure"). Stop the build if
+# upstream begins to ship adventures or maps of its own there.
+RUN test ! -e src/public/files/market
+
 # The spectator page opens its websocket on `/` (public/js/spectate.js), where the table opens
 # it on `/websocket` (adventure.js), and nginx proxies only `/websocket` to cauldrond. Behind
 # a host that serves `/` itself, a spectator could never connect (#23). Point it at
@@ -189,7 +193,7 @@ ENV CAULDRON_DB_NAME=cauldron \
     CAULDRON_ADMIN_USERNAME=admin \
     CAULDRON_ADMIN_EMAIL=admin@localhost \
     CAULDRON_WEBSOCKET_PORT=443 \
-    CAULDRON_ENABLE_MARKET=no
+    CAULDRON_ENABLE_MARKET=yes
 
 # The homepage only serves once the entrypoint's readiness barrier has cleared
 # (cauldrond bound to :2001, then nginx), so a passing check means the app AND

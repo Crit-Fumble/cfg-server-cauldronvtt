@@ -1,0 +1,4 @@
+# The one entry of Cauldron's adventure market: the adventure.cva the host uploads beside this file (README, "Importing an adventure").
+title:Your own adventure
+summary:An adventure exported from another Cauldron. Upload it first, named adventure.cva: DM's Vault, Files, market, import.
+adventure:adventure.cva

@@ -72,7 +72,7 @@ headers from the image.
 | `CAULDRON_ADMIN_EMAIL` | `admin@localhost` | |
 | `CAULDRON_WEBSOCKET_PORT` | `443` | The port the **browser** connects to, not the daemon's |
 | `CAULDRON_DB_NAME` / `CAULDRON_DB_USER` | `cauldron` | |
-| `CAULDRON_ENABLE_MARKET` | `no` | Gates the adventure/map market |
+| `CAULDRON_ENABLE_MARKET` | `yes` | Cauldron's market pages, where the host [imports an adventure](#importing-an-adventure). `no` hides them |
 | `CAULDRON_EDGE_KEY` | — | The key the platform's edge signs its identity header with ([Sign-in](#sign-in)). Unset: password sign-in only |
 | `CAULDRON_ADMIN_CERT_SERIAL` | — | The host's serial, which signs the host in as the admin |
 | `CAULDRON_SEATS` | — | The members with a seat, one `<serial> <username> <full name>` line each. Unset: no account but the admin's is touched |
@@ -170,6 +170,28 @@ can enter. A volume created by an earlier, root-based image works for any uid: i
 moves that root to the same login and drops the anonymous and `www-data` accounts and the test
 database that image left.
 
+### Importing an adventure
+
+Cauldron exports an adventure as a `.cva` file: its maps, walls, doors, lights and zones, and where
+each token stands, but no images. This image imports one with Cauldron's own importer, unchanged:
+
+1. In the Cauldron that has the adventure, sign in as the admin, open **DM's Vault**, **Adventures**
+   and the adventure, and press **Export adventure**. Rename the file to `adventure.cva`.
+2. In the new one, upload the images it uses under **Resources**, with the same names and folders,
+   and a token for each kind it places under **Tokens**. The import stops if the adventure places
+   tokens and there are none to choose from.
+3. Upload `adventure.cva` under **Files**, in the folder `market/import`. To import another later,
+   delete the first one there (right-click it), then upload the next.
+4. Under **Adventures**, press **Browse adventure market**, then **Import adventure**, and choose
+   which of your tokens stands for each of the adventure's.
+
+Cauldron reads its market from `files/market/<folder>/`, each folder described by an `adventure.txt`.
+Upstream ships none, so the market here has one entry: the `market/import/adventure.txt` this image
+adds, which points at the host's `adventure.cva`. It reaches no other server. Only the admin can
+upload to **Files**. A Dungeon Master can import what the admin put there, and a Player sees no
+market. nginx refuses to serve a `.cva` under `/files`, because it holds the DM's notes and the
+hidden tokens. The same setting opens the map market, which is empty.
+
 ## Sizing
 
 Fits the **`nano`** tier (0.25 thread / 512 MB).
@@ -262,3 +284,6 @@ curl -i --max-time 4 --http1.1 \
 6. If `patches/map-dimensions-from-header.patch` no longer applies, the build stops. Remake it against
    the new `models/vault/map.php` (`get_image_dimensions`), keeping the header read; the build's map
    smoke test measures a map larger than nano's `memory_limit`.
+7. Import an exported adventure ([Importing an adventure](#importing-an-adventure)). If upstream
+   begins to ship a `public/files/market`, the build stops: decide what this image's market offers
+   before removing that check.
