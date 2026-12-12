@@ -556,6 +556,87 @@ jobs:
             || { echo "the drop was not logged"; docker logs cauldron-ci-drop; exit 1; }
           docker rm -f cauldron-ci-drop
 
+      # A host imports a .cva exported from another Cauldron with Cauldron's own importer (#30): an
+      # adventure with a map, a wall, DM notes and a hidden token comes out the same on a second
+      # container. Only the admin uploads it, nginx never serves it, and a Player cannot import.
+      - name: Smoke test — a .cva from another Cauldron imports through the market
+        run: |
+          set -euo pipefail
+          key=$(openssl rand -hex 32)
+          jar=$(mktemp -d)
+          ident() {
+            local exp=$(( $(date +%s) + 60 ))
+            echo "v1.$1.$exp.$(printf 'v1.%s.%s' "$1" "$exp" | openssl dgst -sha256 -hmac "$key" -hex | awk '{print $NF}')"
+          }
+          # as <serial> <port> <path> [curl options]
+          as() {
+            local serial=$1 port=$2 path=$3; shift 3
+            curl -s -b "$jar/$serial.$port" -c "$jar/$serial.$port" -H "X-Cfg-Kind-Identity: $(ident "$serial")" "$@" \
+              "http://127.0.0.1:$port$path"
+          }
+          # post <serial> <port> <page with the form> <action> [curl form options]: the form token is in the page's onLoad
+          post() {
+            local serial=$1 port=$2 page=$3 action=$4 csrf; shift 4
+            csrf=$(as "$serial" "$port" "$page" | sed -nE "s/.*'banshee_csrf', '([0-9a-f]+)'.*/\1/p")
+            as "$serial" "$port" "$action" -F "banshee_csrf=$csrf" "$@"
+          }
+          fail() { echo "$1"; docker logs cauldron-ci-to; exit 1; }
+          for c in from:8095 to:8096; do
+            docker run -d --name "cauldron-ci-${c%:*}" -p "${c#*:}:80" -e CAULDRON_ADMIN_PASSWORD=ci-smoke-test \
+              -e CAULDRON_EDGE_KEY="$key" -e CAULDRON_ADMIN_CERT_SERIAL=1000001 \
+              -e CAULDRON_SEATS="$(printf '2000002 seat-dm Seat DM\n3000003 seat-player Seat Player')" \
+              -e CAULDRON_DM_SERIALS=2000002 cfg-server-cauldronvtt:ci >/dev/null
+          done
+          for port in 8095 8096; do
+            curl -sf -o /dev/null --retry 90 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$port/" \
+              || fail "port $port never served HTTP"
+          done
+          sql() { docker exec "cauldron-ci-$1" mariadb --socket=/tmp/cauldron/mysqld/mysqld.sock -uroot -N cauldron -e "$2"; }
+          contents="select a.title, a.introduction, m.title, m.url, m.dm_notes, w.pos_x, w.length, t.name, p.name, p.pos_x,
+              p.hidden, p.hitpoints
+            from adventures a join maps m on m.adventure_id = a.id join walls w on w.map_id = m.id
+            join map_token p on p.map_id = m.id join tokens t on t.id = p.token_id"
+
+          post 1000001 8095 /vault/adventure/new /vault/adventure -F 'title=Sunken Keep' -F 'introduction=Rain on the moor' \
+            -F rule_system_id=2 -F access=1 -F image= -F 'submit_button=Save adventure' >/dev/null
+          sql from "insert into maps set adventure_id = (select id from adventures), title = 'Gatehouse',
+              url = '/resources/maps/gatehouse.jpg', audio = '', width = 500, height = 400, offset_x = 0, offset_y = 0,
+              grid_size = 50, show_grid = 0, drag_character = 0, fog_of_war = 0, fow_distance = 3, start_x = 2, start_y = 2,
+              dm_notes = 'The portcullis is a mimic';
+            insert into walls set map_id = (select id from maps), pos_x = 3, pos_y = 4, length = 5, direction = 'horizontal',
+              transparent = 0"
+          for side in from to; do
+            sql $side "insert into tokens set organisation_id = 1, name = 'Ogre', width = 1, height = 1, extension = 'png',
+              type = 'portrait', armor_class = 11, hitpoints = 59, shape_change = 0"
+          done
+          sql from "insert into map_token set map_id = (select id from maps), token_id = (select id from tokens), name = 'Boss',
+              known = 0, pos_x = 250, pos_y = 300, rotation = 90, hidden = 1, armor_class = 11, hitpoints = 60, damage = 4,
+              custom0 = 0, custom1 = 0"
+          post 1000001 8095 /vault/adventure/1 /vault/adventure -F id=1 -F 'title=Sunken Keep' -F 'submit_button=Export adventure' \
+            -o "$jar/adventure.cva"
+          gzip -t < "$jar/adventure.cva" || fail "the export is no .cva"
+
+          import() { post "$1" 8096 /vault/adventure/new /vault/adventure -F adventure=import/adventure.cva \
+            -F 'submit_button=Import adventure' "${@:2}"; }
+          import 1000001 | grep 'adventure not found' >/dev/null || fail "an import with nothing uploaded did not say so"
+          post 1000001 8096 /vault/file/market/import/ /vault/file/market/import/ -F "file=@$jar/adventure.cva" \
+            -F submit_button=Upload >/dev/null
+          docker exec cauldron-ci-to test -f /data/files/market/import/adventure.cva || fail "the host could not upload the file"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8096/files/market/import/adventure.cva)" = 403 ] \
+            || fail "anyone can download the uploaded adventure"
+          import 1000001 | grep 'name="tokens\[Ogre\]"' >/dev/null || fail "the import did not ask which token stands for the Ogre"
+          import 1000001 -F 'tokens[Ogre]=1' >/dev/null
+          [ -n "$(sql from "$contents")" ] && [ "$(sql from "$contents")" = "$(sql to "$contents")" ] \
+            || { sql from "$contents"; sql to "$contents"; fail "the import is not the adventure that was exported"; }
+
+          # The market holds that one entry, a Player cannot reach it, and only the host can put a file there.
+          [ "$(as 2000002 8096 /vault/adventure/market | grep -c 'value="Import adventure"')" = 1 ] \
+            || fail "the market offers a Dungeon Master more than the host's file"
+          [ "$(as 3000003 8096 /vault/adventure/market -o /dev/null -w '%{http_code}')" = 403 ] || fail "a Player reached the market"
+          [ "$(as 2000002 8096 /vault/file/market/import/ -o /dev/null -w '%{http_code}')" = 403 ] \
+            || fail "a Dungeon Master reached the host's files"
+          docker rm -f cauldron-ci-from cauldron-ci-to >/dev/null
+
       - name: Push
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
