@@ -1,0 +1,19 @@
+version: 2
+
+updates:
+  # The workflows' Actions: a third-party one is pinned to a commit, so it moves only by these PRs.
+  - package-ecosystem: github-actions
+    directory: /
+    # The RC branch: `main` is only ever fast-forwarded to.
+    target-branch: next
+    schedule:
+      interval: monthly
+    # A release has been public a week before it is offered here.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: chore(actions)
+    groups:
+      actions:
+        patterns: ['*']
