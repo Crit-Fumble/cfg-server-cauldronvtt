@@ -5,7 +5,7 @@
 # a webserver, PHP, a MySQL-compatible database, and its own websocket daemon.
 # All four run in ONE container because KindAdapter.provision() returns a single
 # ServerHandle — a per-install DB sidecar is exactly the pattern the platform
-# rejects (docs/agent/spacebar-shared-platform.md).
+# rejects.
 #
 # Upstream is NOT vendored — it is fetched at build time pinned to a commit, the
 # same shape as cfg-server-terraria fetching the official server zip. That keeps
