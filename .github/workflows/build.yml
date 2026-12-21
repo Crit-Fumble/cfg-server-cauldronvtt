@@ -235,7 +235,7 @@ jobs:
           # on, so "the replaced container serves HTTP" would be waited for but
           # never actually PROVEN. A wait that cannot fail is not a check — the
           # same empty-output-parses-as-clean shape C7 exists to stop.
-          curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8090/ \
+          curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8090/ \
             || { echo "replaced container never served HTTP"; docker logs cauldron-ci; exit 1; }
           [ "$(docker exec cauldron-ci sha256sum /data/files/default.jpg /data/files/member.txt)" = "$kept" ] \
             || { echo "the boot replaced a file the host put in /data/files"; exit 1; }
@@ -341,7 +341,7 @@ jobs:
           printf '%s\n' "$logs" | grep "ready — Cauldron VTT $want listening" >/dev/null \
             || { echo "the ready line does not name Cauldron $want"; printf '%s\n' "$logs"; exit 1; }
           # The ready line is logged as nginx is forked, a beat before it binds :80.
-          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8092/ | grep -i 'Cauldron' >/dev/null \
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8092/ | grep -i 'Cauldron' >/dev/null \
             || { echo "homepage did not render on the legacy volume"; docker logs cauldron-ci-legacy; exit 1; }
           # Cauldron's own files reach a volume an earlier image set up (#24).
           curl -sf -o /dev/null http://127.0.0.1:8092/files/default.jpg \
